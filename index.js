@@ -166,21 +166,27 @@ function formatDate(isoDate) {
   });
 }
 
-function describe(label, book, event, date) {
+// A pinned gist shows five lines of about 34 characters, so each book gets a title
+// line and a detail line with the author and date last, where they can be cut off.
+function describe(book, ...details) {
   const title = book.title.split(':')[0]; // leave out subtitles
-  return `${label}: ${title}\nby ${book.author}${date ? `, ${event} ${formatDate(date)}` : ''}`;
+  return `${title}\n${details.filter(Boolean).join(' · ')}`;
 }
 
 function render(state, latest, reading, date) {
   const cutoff = monthsBefore(date, READING_MONTHS);
-  const sections = reading
-    .filter((book) => state.reading[book.id] >= cutoff)
-    .map((book) => describe('Currently reading', book, 'started', state.reading[book.id]));
-
-  const stars = latest.rating ? '★'.repeat(latest.rating) + '☆'.repeat(5 - latest.rating) : '';
-  const summary = describe('Last read', latest, 'finished', state.finished[latest.id]);
-  sections.push(stars ? `${summary}\n${stars}` : summary);
-  return sections.join('\n\n');
+  const finished = state.finished[latest.id];
+  return [
+    describe(
+      latest,
+      latest.rating && `★ ${latest.rating}/5`,
+      latest.author,
+      finished && formatDate(finished),
+    ),
+    ...reading
+      .filter((book) => state.reading[book.id] >= cutoff)
+      .map((book) => describe(book, 'Reading now', book.author)),
+  ].join('\n\n');
 }
 
 async function updateGist(gistId, token, content) {

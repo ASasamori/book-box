@@ -136,21 +136,21 @@ test('shows a current book for three months, then hides it', () => {
     assert.equal(state.reading.f, since);
     return render(state, book('a'), [flow], today);
   };
-  assert.match(shown('2026-01-10', '2026-04-10'), /^Currently reading: Flow\nby M\. C\., started Jan 10, 2026\n\nLast read: /);
-  assert.doesNotMatch(shown('2026-01-10', '2026-04-11'), /Currently reading/);
+  assert.match(shown('2026-01-10', '2026-04-10'), /^Book a\n.*\n\nFlow\nReading now · M\. C\.$/);
+  assert.doesNotMatch(shown('2026-01-10', '2026-04-11'), /Reading now/);
   assert.deepEqual(updateState({ ...start, reading: { f: '2026-01-10' } }, read, read, [], '2026-02-01').reading, {});
 });
 
 test('shows the rating without the review', () => {
   const state = { finished: { b: '2026-03-09' }, reading: {} };
   const show = (extra) => render(state, book('b', { title: 'Big: A Subtitle', review: 'loved it', ...extra }), [], '2026-03-10');
-  assert.equal(show(), 'Last read: Big\nby An Author, finished Mar 9, 2026\n★★★★☆');
-  assert.equal(show({ rating: 2 }), 'Last read: Big\nby An Author, finished Mar 9, 2026\n★★☆☆☆');
+  assert.equal(show(), 'Big\n★ 4/5 · An Author · Mar 9, 2026');
+  assert.equal(show({ rating: 2 }), 'Big\n★ 2/5 · An Author · Mar 9, 2026');
 });
 
 test('leaves out a missing date and rating', () => {
   const text = render({ finished: {}, reading: {} }, book('a', { rating: 0 }), [], '2026-03-10');
-  assert.equal(text, 'Last read: Book a\nby An Author');
+  assert.equal(text, 'Book a\nAn Author');
 });
 
 test('uses the local date and real month lengths', () => {
