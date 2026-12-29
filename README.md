@@ -1,32 +1,25 @@
-<p align="center">
-  <img width="400" src="https://user-images.githubusercontent.com/16005567/82953423-9ba1c080-9f5f-11ea-86c4-691a46b3176e.png">
-  <h3 align="center">book-box</h3>
-  <p align="center">📚Update a pinned gist to contain your latest reads on Goodreads</p>
-</p>
+# book-box
 
----
+Keeps [a pinned gist](https://gist.github.com/ASasamori/36928e4e479ee247b91ff722bba63470) showing the last book I finished on Goodreads, when I finished it, and the rating and review I gave it. A book I'm currently reading appears too, for its first three months.
 
-📌✨ For more pinned-gist projects like this one, check out: https://github.com/matchai/awesome-pinned-gists
+Forked from [amorriscode/book-box](https://github.com/amorriscode/book-box).
+
+## How it works
+
+GitHub Actions runs `index.js` every six hours. It reads the public Goodreads shelf widget, because Goodreads retired its API and its RSS feeds.
+
+- **Dates:** the widget has none, so `state.json` records the day a book first appears on a shelf. To correct a date, edit it there. The number is the one in the book's `goodreads.com/review/show/` link.
+- **Reviews:** Goodreads shortens long reviews in the widget to about 250 characters.
+- **Failures:** the gist keeps its last good content, the run fails, and GitHub sends an email.
+- **Staying on:** GitHub turns off schedules after 60 days without a commit. `state.json` changes at least once a month, which prevents that.
 
 ## Setup
 
-### Prep work
+1. Set `GOODREADS_USER_ID`, `GIST_ID` and `TIME_ZONE` in `.github/workflows/update-gist.yml`. The Goodreads profile must be public.
+2. [Create a token](https://github.com/settings/tokens/new?scopes=gist&description=book-box) with only the `gist` scope and no expiration, and save it as the `GH_TOKEN` repository secret.
 
-1. [Create a new public GitHub Gist](https://gist.github.com/)
-2. [Create a token with the `gist` scope and copy it.](https://github.com/settings/tokens/new)
-3. [Create a Goodreads account](https://www.goodreads.com/user/sign_up)
-4. [Create an API for the Goodreads API](https://www.goodreads.com/api/keys)
+To preview the text without changing anything:
 
-### Project setup
-
-1. Fork this repo
-2. Go to the repo **Settings > Secrets**
-3. Add the following environment variables:
-  - **GIST_ID:** The ID of the gist you created above (`https://gist.github.com/amorriscode/`**`3f84910b524db4819ec2dc1063f632ab`**).
-  - **GH_TOKEN:** The GitHub token generated above.
-  - **GOODREADS_KEY:** The API key for your Goodreads account.
-  - **GOODREADS_USER_ID:** The user ID for your Goodreads account (`https://www.goodreads.com/user/show/`**`5171404`**`-anthony`).
-
-## Inspiration
-
-This gist was inspired by [matchai's](https://github.com/matchai) [bird-box](https://github.com/matchai/bird-box).
+```bash
+GOODREADS_USER_ID=141124879 node index.js --dry-run
+```

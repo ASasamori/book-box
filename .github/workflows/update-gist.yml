@@ -1,0 +1,39 @@
+name: Update gist with last read book
+on:
+  schedule:
+    - cron: '17 3,9,15,21 * * *'
+      timezone: America/Los_Angeles
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save state.json
+
+concurrency:
+  group: update-gist
+
+jobs:
+  update-gist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: npm test
+      - name: Update gist
+        run: node index.js
+        env:
+          GOODREADS_USER_ID: '141124879'
+          GIST_ID: 36928e4e479ee247b91ff722bba63470
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          TIME_ZONE: America/Los_Angeles
+      - name: Save state
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --quiet -- state.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update reading state' -- state.json
+          git pull --rebase --quiet
+          git push

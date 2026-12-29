@@ -1,18 +1,16 @@
 {
   "name": "book-box",
-  "version": "1.0.0",
-  "description": "📚Update a pinned gist to contain your latest reads on Goodreads",
+  "version": "2.0.0",
+  "private": true,
+  "description": "📚 Update a pinned gist with the last book read on Goodreads",
   "main": "index.js",
-  "repository": "https://github.com/amorriscode/book-box",
+  "repository": "https://github.com/ASasamori/book-box",
   "author": "Anthony Morris <anthony@amorrissound.com>",
   "license": "MIT",
-  "dependencies": {
-    "@octokit/rest": "^17.9.2",
-    "dotenv": "^8.2.0",
-    "got": "^11.1.4",
-    "lodash.get": "^4.4.2",
-    "rss-parser": "^3.13.0",
-    "wordwrap": "^1.0.0",
-    "xml2js": "^0.4.23"
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
   }
 }
