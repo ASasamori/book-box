@@ -65,16 +65,19 @@ function parseShelf(script, shelf, widgetId) {
   });
 }
 
-async function fetchShelf(userId, shelf, { attempts = 4, delayMs = 15000 } = {}) {
+let requests = 0;
+
+async function fetchShelf(userId, shelf, { order = 'd', attempts = 4, delayMs = 15000 } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     // A new id each time avoids a cached copy of an older or different shelf.
-    const widgetId = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    requests += 1;
+    const widgetId = `${Date.now()}${requests}`;
     const query = new URLSearchParams({
       shelf,
       widget_id: widgetId,
       sort: 'date_read',
-      order: 'd',
-      num_books: '20',
+      order,
+      num_books: '100',
       show_cover: '0',
       show_tags: '0',
       show_title: '1',
@@ -109,27 +112,53 @@ function monthsBefore(isoDate, months) {
     .toISOString().slice(0, 10);
 }
 
-function updateState(state, read, reading, date) {
-  if (!read.length) throw new Error('The Goodreads read shelf came back empty');
-  const [latest] = read;
-  const finished = { ...state.finished };
+// Books without a finish date lead the read shelf in both sort directions.
+function undatedIds(newestFirst, oldestFirst) {
+  let undated = new Set();
+  for (let size = 1; size < newestFirst.length; size += 1) {
+    const ids = new Set(oldestFirst.slice(0, size).map((book) => book.id));
+    if (newestFirst.slice(0, size).every((book) => ids.has(book.id))) undated = ids;
+  }
+  return undated;
+}
 
-  // The shelf is sorted by finish date, so a new book above the previous one was
-  // just finished (or reread). If the previous one is gone it was only removed.
-  if (latest.id !== state.latest && read.some((book) => book.id === state.latest)) {
-    finished[latest.id] = date;
+function updateState(state, newestFirst, oldestFirst, reading, date) {
+  if (!newestFirst.length) throw new Error('The Goodreads read shelf came back empty');
+  const undated = undatedIds(newestFirst, oldestFirst);
+  const finished = { ...state.finished };
+  // A book being reread will be finished again.
+  for (const book of reading) delete finished[book.id];
+
+  let belowKnown = false;
+  for (const book of newestFirst) {
+    const known = book.id in finished;
+    if (undated.has(book.id)) {
+      // Without a finish date, a book counts as finished when first rated or reviewed.
+      if (!known && (book.rating || book.review)) finished[book.id] = date;
+    } else if (known) {
+      belowKnown = true;
+    } else {
+      // Below a book seen earlier, it is an old read added late, not a new one.
+      finished[book.id] = belowKnown ? null : date;
+    }
   }
 
   return {
     // Changes monthly. GitHub turns off schedules in repositories that go 60 days
     // without a commit, which is how this gist stopped updating in 2025.
     lastChecked: date.slice(0, 7),
-    latest: latest.id,
     finished,
     reading: Object.fromEntries(
       reading.map((book) => [book.id, state.reading?.[book.id] ?? date]),
     ),
   };
+}
+
+function lastRead(state, newestFirst) {
+  const dateOf = (book) => state.finished[book.id] ?? '';
+  return newestFirst
+    .filter((book) => book.id in state.finished)
+    .reduce((latest, book) => (dateOf(book) > dateOf(latest) ? book : latest));
 }
 
 function wrap(text) {
@@ -153,13 +182,12 @@ function describe(label, book, event, date) {
   return `${label}: ${title}\nby ${book.author}${date ? `, ${event} ${formatDate(date)}` : ''}`;
 }
 
-function render(state, read, reading, date) {
+function render(state, latest, reading, date) {
   const cutoff = monthsBefore(date, READING_MONTHS);
   const sections = reading
     .filter((book) => state.reading[book.id] >= cutoff)
     .map((book) => describe('Currently reading', book, 'started', state.reading[book.id]));
 
-  const [latest] = read;
   const stars = latest.rating ? '★'.repeat(latest.rating) + '☆'.repeat(5 - latest.rating) : '';
   const opinion = [stars, latest.review].filter(Boolean).join(' ');
   sections.push(
@@ -207,14 +235,15 @@ async function main() {
   if (!userId) throw new Error('GOODREADS_USER_ID is not set');
 
   const state = JSON.parse(await fs.readFile(STATE_FILE, 'utf8'));
-  const [read, reading] = await Promise.all([
+  const [newestFirst, oldestFirst, reading] = await Promise.all([
     fetchShelf(userId, 'read'),
+    fetchShelf(userId, 'read', { order: 'a' }),
     fetchShelf(userId, 'currently-reading'),
   ]);
 
   const date = localDate(new Date(Date.now() - RUN_INTERVAL_MS), timeZone);
-  const nextState = updateState(state, read, reading, date);
-  const content = render(nextState, read, reading, date);
+  const nextState = updateState(state, newestFirst, oldestFirst, reading, date);
+  const content = render(nextState, lastRead(nextState, newestFirst), reading, date);
   console.log(content);
   if (dryRun) return;
 
@@ -225,7 +254,9 @@ async function main() {
   console.log(changed ? '\nGist updated' : '\nGist already up to date');
 }
 
-module.exports = { fetchShelf, localDate, monthsBefore, parseShelf, render, updateGist, updateState };
+module.exports = {
+  fetchShelf, lastRead, localDate, monthsBefore, parseShelf, render, updateGist, updateState,
+};
 
 // Any failure leaves the gist as it was and fails the run, so GitHub sends an email.
 if (require.main === module) {

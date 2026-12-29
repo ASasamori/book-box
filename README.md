@@ -8,7 +8,7 @@ Forked from [amorriscode/book-box](https://github.com/amorriscode/book-box).
 
 GitHub Actions runs `index.js` every six hours. It reads the public Goodreads shelf widget, because Goodreads retired its API and its RSS feeds.
 
-- **Dates:** the widget has none, so `state.json` records the day a book first appears on a shelf. To correct a date, edit it there. The number is the one in the book's `goodreads.com/review/show/` link.
+- **Dates:** the widget has none, so `state.json` records the day a book first appears on a shelf. A book marked read without a finish date counts as finished on the day it is first rated or reviewed. To correct a date, edit it there. The number is the one in the book's `goodreads.com/review/show/` link.
 - **Reviews:** Goodreads shortens long reviews in the widget to about 250 characters.
 - **Failures:** the gist keeps its last good content, the run fails, and GitHub sends an email.
 - **Staying on:** GitHub turns off schedules after 60 days without a commit. `state.json` changes at least once a month, which prevents that.

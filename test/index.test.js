@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
-  fetchShelf, localDate, monthsBefore, parseShelf, render, updateGist, updateState,
+  fetchShelf, lastRead, localDate, monthsBefore, parseShelf, render, updateGist, updateState,
 } = require('../index.js');
 
 const book = (id, extra = {}) => ({
@@ -65,51 +65,94 @@ test('retries Goodreads, then gives up', async () => {
   );
 });
 
-test('dates a newly finished book and keeps that date', () => {
-  const start = { latest: 'a', finished: { a: '2026-01-05' }, reading: {} };
-  const next = updateState(start, [book('b'), book('a')], [], '2026-03-09');
-  assert.equal(next.finished.b, '2026-03-09');
-  const later = updateState(next, [book('b'), book('a')], [], '2026-04-01');
-  assert.equal(later.finished.b, '2026-03-09');
-  assert.equal(later.lastChecked, '2026-04');
+// Goodreads puts undated books first in both directions, then the dated ones.
+const update = (state, { undated = [], dated }, today, reading = []) => {
+  const next = updateState(
+    state, [...undated, ...dated], [...undated, ...dated.toReversed()], reading, today,
+  );
+  return { ...next, last: lastRead(next, [...undated, ...dated]).id };
+};
+const known = { finished: { u: '2026-04-02', a: '2025-08-11', b: '2025-06-26', c: null }, reading: {} };
+const shelf = { undated: [book('u')], dated: [book('a'), book('b'), book('c')] };
+
+test('keeps an undated book as the last read until something newer is finished', () => {
+  const next = update(known, shelf, '2026-12-28');
+  assert.equal(next.last, 'u');
+  assert.deepEqual(next.finished, known.finished);
+  assert.equal(next.lastChecked, '2026-12');
 });
 
-test('dates a reread again, but not a book uncovered by a removal', () => {
-  const state = { latest: 'b', finished: { a: '2025-01-05', b: '2026-01-05' }, reading: {} };
-  assert.equal(updateState(state, [book('a'), book('b')], [], '2026-03-09').finished.a, '2026-03-09');
-  assert.equal(updateState(state, [book('a')], [], '2026-03-09').finished.a, '2025-01-05');
+test('a newly dated book replaces an undated one that Goodreads sorts above it', () => {
+  const dated = [book('n'), ...shelf.dated];
+  const next = update(known, { ...shelf, dated }, '2027-01-15');
+  assert.equal(next.last, 'n');
+  assert.equal(next.finished.n, '2027-01-15');
+  assert.equal(update(next, { ...shelf, dated }, '2027-02-01').finished.n, '2027-01-15');
+});
+
+test('an undated book is finished on the day it is first rated or reviewed', () => {
+  const unreviewed = { ...shelf, undated: [book('n', { rating: 0 }), book('u')] };
+  const marked = update(known, unreviewed, '2027-01-15');
+  assert.equal(marked.last, 'u');
+  const reviewed = update(marked, { ...shelf, undated: [book('n'), book('u')] }, '2027-01-20');
+  assert.equal(reviewed.last, 'n');
+  assert.equal(reviewed.finished.n, '2027-01-20');
+});
+
+test('adding a finish date on Goodreads later does not change the recorded one', () => {
+  const next = update(known, { dated: [book('u'), ...shelf.dated] }, '2027-01-15');
+  assert.equal(next.last, 'u');
+  assert.equal(next.finished.u, '2026-04-02');
+});
+
+test('an old read added late does not become the last read', () => {
+  const next = update(known, { ...shelf, dated: [book('a'), book('old'), book('b'), book('c')] }, '2027-01-15');
+  assert.equal(next.last, 'u');
+  assert.equal(next.finished.old, null);
+});
+
+test('a reread counts as finished again', () => {
+  const during = update(known, { ...shelf, dated: [book('a'), book('c')] }, '2027-01-15', [book('b')]);
+  assert.equal(during.last, 'u');
+  const after = update(during, { ...shelf, dated: [book('b'), book('a'), book('c')] }, '2027-02-15');
+  assert.equal(after.last, 'b');
+  assert.equal(after.finished.b, '2027-02-15');
+});
+
+test('removing the last book falls back to the one before', () => {
+  assert.equal(update(known, { dated: shelf.dated }, '2027-01-15').last, 'a');
 });
 
 test('refuses an empty read shelf', () => {
-  assert.throws(() => updateState({}, [], [], '2026-03-09'), /empty/);
+  assert.throws(() => updateState(known, [], [], [], '2026-03-09'), /empty/);
 });
 
 test('shows a current book for three months, then hides it', () => {
   const flow = book('f', { title: 'Flow: The Psychology', author: 'M. C.' });
-  const start = { latest: 'a', finished: { a: '2026-01-05' }, reading: {} };
+  const start = { finished: { a: '2026-01-05' }, reading: {} };
+  const read = [book('a')];
   const shown = (since, today) => {
-    const state = updateState({ ...start, reading: { f: since } }, [book('a')], [flow], today);
+    const state = updateState({ ...start, reading: { f: since } }, read, read, [flow], today);
     assert.equal(state.reading.f, since);
-    return render(state, [book('a')], [flow], today);
+    return render(state, book('a'), [flow], today);
   };
   assert.match(shown('2026-01-10', '2026-04-10'), /^Currently reading: Flow\nby M\. C\., started Jan 10, 2026\n\nLast read: /);
   assert.doesNotMatch(shown('2026-01-10', '2026-04-11'), /Currently reading/);
-  assert.deepEqual(updateState({ ...start, reading: { f: '2026-01-10' } }, [book('a')], [], '2026-02-01').reading, {});
+  assert.deepEqual(updateState({ ...start, reading: { f: '2026-01-10' } }, read, read, [], '2026-02-01').reading, {});
 });
 
-test('shows only the last book, with stars and a wrapped review', () => {
+test('shows the last book with stars and a wrapped review', () => {
   const review = 'word '.repeat(30).trim();
-  const text = render({ latest: 'b', finished: { b: '2026-03-09' }, reading: {} },
-    [book('b', { title: 'Big: A Subtitle', review }), book('a')], [], '2026-03-10');
+  const text = render({ finished: { b: '2026-03-09' }, reading: {} },
+    book('b', { title: 'Big: A Subtitle', review }), [], '2026-03-10');
   const lines = text.split('\n');
   assert.deepEqual(lines.slice(0, 2), ['Last read: Big', 'by An Author, finished Mar 9, 2026']);
   assert.match(lines[2], /^★★★★☆ word/);
   assert.ok(lines.every((line) => line.length <= 58));
-  assert.doesNotMatch(text, /Book a/);
 });
 
 test('leaves out a missing date, rating and review', () => {
-  const text = render({ latest: 'a', finished: {}, reading: {} }, [book('a', { rating: 0 })], [], '2026-03-10');
+  const text = render({ finished: {}, reading: {} }, book('a', { rating: 0 }), [], '2026-03-10');
   assert.equal(text, 'Last read: Book a\nby An Author');
 });
 
