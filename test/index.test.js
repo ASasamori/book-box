@@ -141,17 +141,14 @@ test('shows a current book for three months, then hides it', () => {
   assert.deepEqual(updateState({ ...start, reading: { f: '2026-01-10' } }, read, read, [], '2026-02-01').reading, {});
 });
 
-test('shows the last book with stars and a wrapped review', () => {
-  const review = 'word '.repeat(30).trim();
-  const text = render({ finished: { b: '2026-03-09' }, reading: {} },
-    book('b', { title: 'Big: A Subtitle', review }), [], '2026-03-10');
-  const lines = text.split('\n');
-  assert.deepEqual(lines.slice(0, 2), ['Last read: Big', 'by An Author, finished Mar 9, 2026']);
-  assert.match(lines[2], /^★★★★☆ word/);
-  assert.ok(lines.every((line) => line.length <= 58));
+test('shows the rating without the review', () => {
+  const state = { finished: { b: '2026-03-09' }, reading: {} };
+  const show = (extra) => render(state, book('b', { title: 'Big: A Subtitle', review: 'loved it', ...extra }), [], '2026-03-10');
+  assert.equal(show(), 'Last read: Big\nby An Author, finished Mar 9, 2026\n★★★★☆');
+  assert.equal(show({ rating: 2 }), 'Last read: Big\nby An Author, finished Mar 9, 2026\n★★☆☆☆');
 });
 
-test('leaves out a missing date, rating and review', () => {
+test('leaves out a missing date and rating', () => {
   const text = render({ finished: {}, reading: {} }, book('a', { rating: 0 }), [], '2026-03-10');
   assert.equal(text, 'Last read: Book a\nby An Author');
 });

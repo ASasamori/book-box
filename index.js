@@ -1,4 +1,4 @@
-// Shows the last book finished on Goodreads, with its rating and review, in a gist.
+// Shows the last book finished on Goodreads, with its rating, in a gist.
 //
 // Goodreads retired its API and, in October 2026, its RSS feeds. This reads the
 // public shelf widget instead. The widget has no dates, so state.json records the
@@ -8,11 +8,10 @@ const path = require('node:path');
 
 const STATE_FILE = path.join(__dirname, 'state.json');
 const WIDGET_URL = 'https://www.goodreads.com/review/custom_widget';
-const LINE_WIDTH = 58; // what fits on a pinned gist
 const READING_MONTHS = 3;
-// Runs are six hours apart. Dating a change to the start of that window keeps a
-// book finished late in the evening from being dated the next day.
-const RUN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Anything noticed before 3 a.m. belongs to the evening before, which also keeps a
+// late run from dating a book finished before midnight to the next day.
+const LATE_NIGHT_MS = 3 * 60 * 60 * 1000;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
@@ -161,16 +160,6 @@ function lastRead(state, newestFirst) {
     .reduce((latest, book) => (dateOf(book) > dateOf(latest) ? book : latest));
 }
 
-function wrap(text) {
-  const lines = [''];
-  for (const word of text.split(' ')) {
-    const line = lines.at(-1);
-    if (line && line.length + 1 + word.length > LINE_WIDTH) lines.push(word);
-    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
-  }
-  return lines.join('\n');
-}
-
 function formatDate(isoDate) {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-US', {
     timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
@@ -189,11 +178,8 @@ function render(state, latest, reading, date) {
     .map((book) => describe('Currently reading', book, 'started', state.reading[book.id]));
 
   const stars = latest.rating ? '★'.repeat(latest.rating) + '☆'.repeat(5 - latest.rating) : '';
-  const opinion = [stars, latest.review].filter(Boolean).join(' ');
-  sections.push(
-    [describe('Last read', latest, 'finished', state.finished[latest.id]), opinion && wrap(opinion)]
-      .filter(Boolean).join('\n'),
-  );
+  const summary = describe('Last read', latest, 'finished', state.finished[latest.id]);
+  sections.push(stars ? `${summary}\n${stars}` : summary);
   return sections.join('\n\n');
 }
 
@@ -241,7 +227,7 @@ async function main() {
     fetchShelf(userId, 'currently-reading'),
   ]);
 
-  const date = localDate(new Date(Date.now() - RUN_INTERVAL_MS), timeZone);
+  const date = localDate(new Date(Date.now() - LATE_NIGHT_MS), timeZone);
   const nextState = updateState(state, newestFirst, oldestFirst, reading, date);
   const content = render(nextState, lastRead(nextState, newestFirst), reading, date);
   console.log(content);

@@ -1,8 +1,7 @@
 name: Update gist with last read book
 on:
   schedule:
-    - cron: '17 3,9,15,21 * * *'
-      timezone: America/Los_Angeles
+    - cron: '17 * * * *'
   push:
     branches: [master]
   workflow_dispatch:
